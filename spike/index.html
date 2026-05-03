@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>cubef · BT spike</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font: 14px/1.4 -apple-system, system-ui, sans-serif; background: #1a1a1a; color: #e0e0e0; margin: 0; padding: 24px; max-width: 900px; }
+    h1 { font-size: 16px; margin: 0 0 16px 0; color: #c07848; }
+    button { font: inherit; background: #5888b0; color: #fff; border: 0; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #444; cursor: default; }
+    .status { margin-top: 16px; padding: 8px 12px; background: #232323; border: 1px solid #333; border-radius: 4px; font: 13px ui-monospace, monospace; }
+    .err { color: #b85848; }
+    .ok { color: #5a9870; }
+    .panel { margin-top: 16px; background: #232323; border: 1px solid #333; border-radius: 6px; padding: 12px; }
+    .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #888; margin: 0 0 8px 0; }
+    pre { margin: 0; font: 12px/1.4 ui-monospace, Consolas, monospace; max-height: 480px; overflow: auto; white-space: pre-wrap; }
+    .stat { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #2a2a2a; }
+    .stat span:last-child { color: #5a9870; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <h1>cubef · Bluetooth spike</h1>
+  <p>Pair a GAN smart cube and verify moves stream. <strong>This page is intentionally minimal</strong> — we'll add state tracking and scramble verification after BT is confirmed working.</p>
+
+  <button id="connect">Connect cube</button>
+  <button id="clear" disabled>Clear log</button>
+  <div id="status" class="status">loading cubing.js…</div>
+
+  <div class="panel">
+    <h2>Device</h2>
+    <div id="device"><em>not connected</em></div>
+    <div class="stat" style="margin-top: 8px;"><span>moves received</span><span id="moveCount">0</span></div>
+    <div class="stat"><span>last move</span><span id="lastMove">—</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Move log (newest first)</h2>
+    <pre id="log"></pre>
+  </div>
+
+  <div class="panel">
+    <h2>Console / errors</h2>
+    <pre id="errors"></pre>
+  </div>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (msg, cls = "") => {
+      $("status").textContent = msg;
+      $("status").className = "status " + cls;
+    };
+    const logMove = (msg) => {
+      const line = document.createElement("div");
+      line.textContent = msg;
+      $("log").prepend(line);
+    };
+    const logError = (msg) => {
+      const line = document.createElement("div");
+      line.className = "err";
+      line.textContent = msg;
+      $("errors").prepend(line);
+      console.error(msg);
+    };
+
+    window.addEventListener("error", (e) => logError(`window error: ${e.message} @ ${e.filename}:${e.lineno}`));
+    window.addEventListener("unhandledrejection", (e) => logError(`unhandled promise: ${e.reason?.message ?? e.reason}`));
+
+    if (!navigator.bluetooth) {
+      setStatus("navigator.bluetooth is undefined — secure-context check failed or browser unsupported", "err");
+      logError("navigator.bluetooth is undefined. Either you're not on a Chromium browser, or the page is served on an insecure origin (and the unsafe-origin flag isn't taking effect).");
+    }
+
+    let connectSmartPuzzle;
+    try {
+      ({ connectSmartPuzzle } = await import("https://esm.sh/cubing@0.63.2/bluetooth"));
+      setStatus("cubing.js loaded — click Connect and pick your cube", "ok");
+    } catch (e) {
+      setStatus(`failed to load cubing.js: ${e.message}`, "err");
+      logError(`import failed: ${e.message}`);
+    }
+
+    let moveCount = 0;
+
+    async function connect() {
+      $("connect").disabled = true;
+      setStatus("requesting BT device…");
+      try {
+        const puzzle = await connectSmartPuzzle();
+        const name = puzzle.name?.() ?? puzzle.constructor?.name ?? "(unknown)";
+        $("device").innerHTML = `<strong>${name}</strong>`;
+        setStatus(`connected to ${name}`, "ok");
+        $("clear").disabled = false;
+
+        puzzle.addAlgLeafListener((e) => {
+          const move = e.latestAlgLeaf?.toString?.() ?? String(e.latestAlgLeaf);
+          moveCount++;
+          $("moveCount").textContent = moveCount;
+          $("lastMove").textContent = move;
+          logMove(`${moveCount.toString().padStart(3, " ")}  ${move}  @${performance.now().toFixed(0)}ms`);
+        });
+
+        if (puzzle.addOrientationListener) {
+          // confirm presence, don't spam log
+          puzzle.addOrientationListener(() => {});
+        }
+      } catch (err) {
+        setStatus(`error: ${err.message}`, "err");
+        logError(`connect failed: ${err.message}`);
+        $("connect").disabled = false;
+      }
+    }
+
+    function clear() {
+      moveCount = 0;
+      $("moveCount").textContent = 0;
+      $("lastMove").textContent = "—";
+      $("log").textContent = "";
+    }
+
+    $("connect").addEventListener("click", connect);
+    $("clear").addEventListener("click", clear);
+  </script>
+</body>
+</html>
