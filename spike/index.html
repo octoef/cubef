@@ -25,6 +25,7 @@
 
   <button id="connect">Connect cube</button>
   <button id="clear" disabled>Clear log</button>
+  <button id="forgetMac">Forget saved MAC</button>
   <div id="status" class="status">loading cubing.js…</div>
 
   <div class="panel">
@@ -83,11 +84,32 @@
     let moveCount = 0;
     let conn = null;
 
+    // MAC fallback: Chrome on Windows hides BLE peripheral MAC from the page,
+    // but GAN cubes need it to derive the encryption key. Prompt once, cache.
+    const MAC_KEY = "cubef.gan.mac";
+    function isValidMac(s) { return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(s.trim()); }
+    async function macProvider(device, isFallback) {
+      let mac = localStorage.getItem(MAC_KEY) || "";
+      while (!isValidMac(mac)) {
+        mac = prompt(
+          "Enter your GAN cube's MAC address (format AA:BB:CC:DD:EE:FF).\n\n" +
+          "Find it: Windows Settings → Bluetooth & devices → click the cube → Properties → Bluetooth tab → 'Address'.\n\n" +
+          "Saved in this browser only.",
+          mac
+        );
+        if (mac === null) return null;
+        if (!isValidMac(mac)) alert("Invalid MAC. Use AA:BB:CC:DD:EE:FF.");
+      }
+      mac = mac.trim().toUpperCase();
+      localStorage.setItem(MAC_KEY, mac);
+      return mac;
+    }
+
     async function connect() {
       $("connect").disabled = true;
       setStatus("requesting BT device…");
       try {
-        conn = await connectGanCube();
+        conn = await connectGanCube(macProvider);
         const name = conn.deviceName ?? conn.deviceMAC ?? "(unknown)";
         $("device").innerHTML = `<strong>${name}</strong>`;
         setStatus(`connected to ${name}`, "ok");
@@ -124,6 +146,12 @@
 
     $("connect").addEventListener("click", connect);
     $("clear").addEventListener("click", clear);
+    $("forgetMac").addEventListener("click", () => {
+      localStorage.removeItem(MAC_KEY);
+      setStatus("saved MAC cleared", "ok");
+    });
+    const savedMac = localStorage.getItem(MAC_KEY);
+    if (savedMac) logMove(`(saved MAC: ${savedMac})`);
   </script>
 </body>
 </html>
