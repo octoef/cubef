@@ -71,39 +71,43 @@
       logError("navigator.bluetooth is undefined. Either you're not on a Chromium browser, or the page is served on an insecure origin (and the unsafe-origin flag isn't taking effect).");
     }
 
-    let connectSmartPuzzle;
+    let connectGanCube;
     try {
-      ({ connectSmartPuzzle } = await import("https://esm.sh/cubing@0.63.2/bluetooth"));
-      setStatus("cubing.js loaded — click Connect and pick your cube", "ok");
+      ({ connectGanCube } = await import("https://esm.sh/gan-web-bluetooth@3.0.2"));
+      setStatus("gan-web-bluetooth loaded — click Connect and pick your cube", "ok");
     } catch (e) {
-      setStatus(`failed to load cubing.js: ${e.message}`, "err");
+      setStatus(`failed to load gan-web-bluetooth: ${e.message}`, "err");
       logError(`import failed: ${e.message}`);
     }
 
     let moveCount = 0;
+    let conn = null;
 
     async function connect() {
       $("connect").disabled = true;
       setStatus("requesting BT device…");
       try {
-        const puzzle = await connectSmartPuzzle();
-        const name = puzzle.name?.() ?? puzzle.constructor?.name ?? "(unknown)";
+        conn = await connectGanCube();
+        const name = conn.deviceName ?? conn.deviceMAC ?? "(unknown)";
         $("device").innerHTML = `<strong>${name}</strong>`;
         setStatus(`connected to ${name}`, "ok");
         $("clear").disabled = false;
 
-        puzzle.addAlgLeafListener((e) => {
-          const move = e.latestAlgLeaf?.toString?.() ?? String(e.latestAlgLeaf);
-          moveCount++;
-          $("moveCount").textContent = moveCount;
-          $("lastMove").textContent = move;
-          logMove(`${moveCount.toString().padStart(3, " ")}  ${move}  @${performance.now().toFixed(0)}ms`);
+        conn.events$.subscribe((event) => {
+          if (event.type === "MOVE") {
+            const move = event.move;
+            moveCount++;
+            $("moveCount").textContent = moveCount;
+            $("lastMove").textContent = move;
+            logMove(`${moveCount.toString().padStart(3, " ")}  ${move}  @${performance.now().toFixed(0)}ms`);
+          } else if (event.type === "FACELETS") {
+            logMove(`[FACELETS] ${event.facelets}`);
+          } else if (event.type === "DISCONNECT") {
+            setStatus("disconnected", "err");
+          } else {
+            logMove(`[${event.type}] ${JSON.stringify(event).slice(0, 120)}`);
+          }
         });
-
-        if (puzzle.addOrientationListener) {
-          // confirm presence, don't spam log
-          puzzle.addOrientationListener(() => {});
-        }
       } catch (err) {
         setStatus(`error: ${err.message}`, "err");
         logError(`connect failed: ${err.message}`);
