@@ -11,4 +11,6 @@ services:
       - LOG_LEVEL=info
     volumes:
       - /cubef:/cubef
+      - ./public:/app/public
+      - ./src:/app/src
     restart: unless-stopped

@@ -36,8 +36,15 @@
     }
     .scramble-text {
       font: 18px/1.4 ui-monospace, Consolas, monospace;
-      color: #f0d090; word-spacing: 0.3em; padding: 8px 0;
+      color: #f0d090; word-spacing: 0.3em;
+      padding: 8px; border-radius: 4px;
+      transition: background-color 0.4s ease-out;
     }
+    .scramble-text[data-flash="ok"]    { background: rgba(136, 216, 160, 0.20); transition: none; }
+    .scramble-text[data-flash="wrong"] { background: rgba(240, 128, 112, 0.22); transition: none; }
+    .scramble-text .move-done       { color: #6a8a72; }
+    .scramble-text .move-correction { color: #f08070; }
+    .scramble-text .move-next       { color: #80c0f0; font-weight: 700; }
     twisty-player {
       width: 100%; height: 320px;
       --twisty-player-background: #1a1a1a;
@@ -63,6 +70,20 @@
     .done-solution {
       font: 12px/1.4 ui-monospace, monospace;
       color: #aaa; max-width: 100%; word-break: break-all;
+    }
+    .phases {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 12px; margin: 12px 0;
+    }
+    .phases > div {
+      display: flex; flex-direction: column;
+      background: #1a1a1a; border: 1px solid #2a2a2a;
+      border-radius: 4px; padding: 8px 10px;
+    }
+    .phase-label { font-size: 11px; color: #888; letter-spacing: 0.05em; text-transform: uppercase; }
+    .phase-time {
+      font: 700 18px/1 ui-monospace, monospace;
+      color: #f0e0a0; margin-top: 4px;
     }
     .errors {
       margin-top: 16px; min-height: 0;
@@ -98,6 +119,12 @@
     <div class="done-row">
       <span>Solve time</span>
       <span class="done-time" id="doneTime">—</span>
+    </div>
+    <div class="phases">
+      <div><span class="phase-label">Cross</span><span class="phase-time" id="phaseCross">—</span></div>
+      <div><span class="phase-label">F2L</span><span class="phase-time" id="phaseF2L">—</span></div>
+      <div><span class="phase-label">OLL</span><span class="phase-time" id="phaseOLL">—</span></div>
+      <div><span class="phase-label">PLL</span><span class="phase-time" id="phasePLL">—</span></div>
     </div>
     <div class="done-solution" id="doneSolution"></div>
   </div>

@@ -15,5 +15,13 @@ export function getDb() {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(readFileSync(SCHEMA_PATH, 'utf-8'));
+  migrate(db);
   return db;
+}
+
+function migrate(db) {
+  const cols = db.prepare("PRAGMA table_info(solves)").all().map((r) => r.name);
+  for (const col of ['cross_ms', 'f2l_ms', 'oll_ms']) {
+    if (!cols.includes(col)) db.exec(`ALTER TABLE solves ADD COLUMN ${col} INTEGER`);
+  }
 }

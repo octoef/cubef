@@ -28,6 +28,10 @@ const ui = {
   doneBox: $("done"),
   doneTime: $("doneTime"),
   doneSolution: $("doneSolution"),
+  phaseCross: $("phaseCross"),
+  phaseF2L: $("phaseF2L"),
+  phaseOLL: $("phaseOLL"),
+  phasePLL: $("phasePLL"),
   errors: $("errors"),
 };
 
@@ -38,13 +42,73 @@ let targetPattern = null;      // KPattern after scramble applied to solved
 let virtualPattern = null;     // KPattern tracking the cube's actual state
 let solveStartMs = null;
 let solveMoves = [];           // [{move, t}] — reset every solve
-let userMoves = [];            // every move since scramble generated, for live mirror
+let consumedMoves = [];        // original scramble moves fully completed (green text)
+let correctionsQueue = [];     // live corrections to apply before resuming originals (red text)
+let originalsRemaining = [];   // [{move, originalText}] — head morphs on partial progress; originalText is the as-scrambled label
+let phaseTimes = { cross: null, f2l: null, oll: null };
 let timerRaf = null;
+let flashTimer = null;
 
-function mirrorUserState() {
-  ui.twisty.experimentalSetupAlg = userMoves.join(" ");
-  ui.twisty.experimentalSetupAnchor = "end";
+function moveFace(m) {
+  return m && m[0];
+}
+function moveQuarters(m) {
+  if (m.endsWith("'")) return 3;
+  if (m.endsWith("2")) return 2;
+  return 1;
+}
+function moveFromQuarters(face, q) {
+  q = ((q % 4) + 4) % 4;
+  if (q === 0) return null;
+  if (q === 1) return face;
+  if (q === 2) return face + "2";
+  return face + "'";
+}
+function inverseMove(m) {
+  if (m.endsWith("'")) return m.slice(0, -1);
+  if (m.endsWith("2")) return m;
+  return m + "'";
+}
+
+function resetTwisty() {
+  ui.twisty.experimentalSetupAlg = "";
+  ui.twisty.experimentalSetupAnchor = "start";
   ui.twisty.alg = "";
+}
+
+function renderScramble() {
+  ui.scramble.innerHTML = "";
+  if (consumedMoves.length === 0 && correctionsQueue.length === 0 && originalsRemaining.length === 0) {
+    ui.scramble.textContent = "—";
+    return;
+  }
+  const parts = [];
+  consumedMoves.forEach((m) => parts.push({ text: m, cls: "move-done" }));
+  correctionsQueue.forEach((m) => parts.push({ text: m, cls: "move-correction" }));
+  originalsRemaining.forEach((o, i) => {
+    parts.push({ text: i === 0 ? o.move : o.originalText, cls: "move-pending" });
+  });
+
+  const nextIdx =
+    consumedMoves.length +
+    (correctionsQueue.length > 0 ? 0 : (originalsRemaining.length > 0 ? 0 : -1));
+  if (nextIdx >= 0 && parts[nextIdx]) parts[nextIdx].cls = "move-next";
+
+  parts.forEach((p, i) => {
+    if (i > 0) ui.scramble.appendChild(document.createTextNode(" "));
+    const span = document.createElement("span");
+    span.textContent = p.text;
+    span.className = p.cls;
+    ui.scramble.appendChild(span);
+  });
+}
+
+function flashScramble(kind) {
+  ui.scramble.dataset.flash = kind;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    delete ui.scramble.dataset.flash;
+  }, 220);
 }
 
 function setState(next) {
@@ -153,12 +217,15 @@ function onFacelets(event) {
 
 async function generateScramble() {
   scrambleAlg = await randomScrambleForEvent("333");
-  ui.scramble.textContent = scrambleAlg.toString();
+  const scrambleStr = scrambleAlg.toString();
   virtualPattern = Cube.solvedPattern();
   targetPattern = Cube.applyAlg(virtualPattern, scrambleAlg);
   solveMoves = [];
-  userMoves = [];
-  mirrorUserState();
+  consumedMoves = [];
+  correctionsQueue = [];
+  originalsRemaining = scrambleStr.split(/\s+/).filter(Boolean).map((m) => ({ move: m, originalText: m }));
+  resetTwisty();
+  renderScramble();
   setState(STATE.SCRAMBLE_GENERATED);
 }
 
@@ -166,30 +233,74 @@ function onMove(event) {
   const move = event.move;
   if (!virtualPattern) return;
 
-  userMoves.push(move);
   virtualPattern = Cube.applyMove(virtualPattern, move);
-  mirrorUserState();
+  ui.twisty.experimentalAddMove(move);
 
   if (state === STATE.SCRAMBLE_GENERATED) setState(STATE.AWAITING_SCRAMBLE);
 
   if (state === STATE.AWAITING_SCRAMBLE) {
+    if (correctionsQueue.length > 0) {
+      const head = correctionsQueue[0];
+      if (moveFace(head) === moveFace(move)) {
+        const remaining = (moveQuarters(head) - moveQuarters(move) + 4) % 4;
+        const newHead = moveFromQuarters(moveFace(head), remaining);
+        if (newHead === null) correctionsQueue.shift();
+        else correctionsQueue[0] = newHead;
+        flashScramble("ok");
+      } else {
+        correctionsQueue.unshift(inverseMove(move));
+        flashScramble("wrong");
+      }
+    } else if (originalsRemaining.length > 0) {
+      const head = originalsRemaining[0];
+      if (moveFace(head.move) === moveFace(move)) {
+        const remaining = (moveQuarters(head.move) - moveQuarters(move) + 4) % 4;
+        const newHead = moveFromQuarters(moveFace(head.move), remaining);
+        if (newHead === null) {
+          consumedMoves.push(head.originalText);
+          originalsRemaining.shift();
+        } else {
+          head.move = newHead;
+        }
+        flashScramble("ok");
+      } else {
+        correctionsQueue.unshift(inverseMove(move));
+        flashScramble("wrong");
+      }
+    }
+    renderScramble();
     if (Cube.isIdentical(virtualPattern, targetPattern)) setState(STATE.READY);
     return;
   }
 
   if (state === STATE.READY) {
     solveStartMs = performance.now();
+    phaseTimes = { cross: null, f2l: null, oll: null };
     solveMoves.push({ move, t: 0 });
     setState(STATE.SOLVING);
     timerRaf = requestAnimationFrame(tickTimer);
+    checkPhaseProgress(0);
     if (Cube.isSolved(virtualPattern)) finishSolve();
     return;
   }
 
   if (state === STATE.SOLVING) {
-    solveMoves.push({ move, t: Math.round(performance.now() - solveStartMs) });
+    const elapsed = Math.round(performance.now() - solveStartMs);
+    solveMoves.push({ move, t: elapsed });
+    checkPhaseProgress(elapsed);
     if (Cube.isSolved(virtualPattern)) finishSolve();
   }
+}
+
+function checkPhaseProgress(elapsed) {
+  if (phaseTimes.cross == null && Cube.isCrossDone(virtualPattern)) phaseTimes.cross = elapsed;
+  if (phaseTimes.f2l == null && Cube.isF2LDone(virtualPattern))     phaseTimes.f2l   = elapsed;
+  if (phaseTimes.oll == null && Cube.isOLLDone(virtualPattern))     phaseTimes.oll   = elapsed;
+}
+
+function fmtPhase(ms) {
+  if (ms == null) return "—";
+  return (ms / 1000).toFixed(2);
 }
 
 async function finishSolve() {
@@ -198,6 +309,7 @@ async function finishSolve() {
   ui.timer.textContent = fmtTime(time_ms);
   ui.doneTime.textContent = fmtTime(time_ms);
   ui.doneSolution.textContent = solveMoves.map((m) => m.move).join(" ");
+  renderPhases(time_ms);
   setState(STATE.DONE);
 
   try {
@@ -209,12 +321,29 @@ async function finishSolve() {
         solution: solveMoves,
         time_ms,
         cube_model: ui.device.textContent,
+        cross_ms: phaseTimes.cross,
+        f2l_ms: phaseTimes.f2l,
+        oll_ms: phaseTimes.oll,
       }),
     });
     if (!resp.ok) logError(`POST /api/solves: ${resp.status}`);
   } catch (e) {
     logError(`POST /api/solves failed: ${e.message}`);
   }
+}
+
+function renderPhases(totalMs) {
+  const c  = phaseTimes.cross;
+  const f  = phaseTimes.f2l;
+  const o  = phaseTimes.oll;
+  const crossDur = c;
+  const f2lDur   = f != null && c != null ? f - c : f;
+  const ollDur   = o != null && f != null ? o - f : null;
+  const pllDur   = o != null ? totalMs - o : null;
+  ui.phaseCross.textContent = fmtPhase(crossDur);
+  ui.phaseF2L.textContent   = fmtPhase(f2lDur);
+  ui.phaseOLL.textContent   = fmtPhase(ollDur);
+  ui.phasePLL.textContent   = fmtPhase(pllDur);
 }
 
 function onDisconnect() {
@@ -227,7 +356,7 @@ function onDisconnect() {
 ui.connect.addEventListener("click", connect);
 ui.newScramble.addEventListener("click", () => {
   if (!conn) return;
-  conn.sendCubeCommand({ type: "REQUEST_FACELETS" });
+  generateScramble();
 });
 ui.markSolved.addEventListener("click", () => {
   if (!conn) return;
