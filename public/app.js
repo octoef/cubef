@@ -32,6 +32,7 @@ const ui = {
   phaseF2L: $("phaseF2L"),
   phaseOLL: $("phaseOLL"),
   phasePLL: $("phasePLL"),
+  phaseIndicator: $("phaseIndicator"),
   errors: $("errors"),
 };
 
@@ -103,12 +104,10 @@ function renderScramble() {
   });
 }
 
-function flashScramble(kind) {
-  ui.scramble.dataset.flash = kind;
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => {
-    delete ui.scramble.dataset.flash;
-  }, 220);
+function flashScramble(_kind) {
+  // Visual feedback is encoded in the per-letter color classes
+  // (move-done = green, move-correction = red, move-next = blue).
+  // No background flash.
 }
 
 function setState(next) {
@@ -119,6 +118,14 @@ function setState(next) {
 }
 
 function renderForState() {
+  ui.scramble.hidden =
+    state === STATE.IDLE ||
+    state === STATE.READY ||
+    state === STATE.SOLVING ||
+    state === STATE.DONE;
+  ui.phaseIndicator.style.display =
+    state === STATE.SOLVING || state === STATE.DONE ? "flex" : "none";
+
   switch (state) {
     case STATE.IDLE:
       ui.message.textContent = conn
@@ -152,6 +159,23 @@ function renderForState() {
       ui.newScramble.disabled = false;
       ui.markSolved.disabled = false;
       break;
+  }
+}
+
+function updatePhaseIndicator() {
+  const order = ["cross", "f2l", "oll", "pll"];
+  const done = {
+    cross: phaseTimes.cross != null,
+    f2l: phaseTimes.f2l != null,
+    oll: phaseTimes.oll != null,
+    pll: state === STATE.DONE,
+  };
+  let activeSet = false;
+  for (const p of order) {
+    const el = ui.phaseIndicator.querySelector(`[data-phase="${p}"]`);
+    el.classList.remove("done", "active");
+    if (done[p]) el.classList.add("done");
+    else if (!activeSet) { el.classList.add("active"); activeSet = true; }
   }
 }
 
@@ -278,6 +302,7 @@ function onMove(event) {
     phaseTimes = { cross: null, f2l: null, oll: null };
     solveMoves.push({ move, t: 0 });
     setState(STATE.SOLVING);
+    updatePhaseIndicator();
     timerRaf = requestAnimationFrame(tickTimer);
     checkPhaseProgress(0);
     if (Cube.isSolved(virtualPattern)) finishSolve();
@@ -293,10 +318,22 @@ function onMove(event) {
 }
 
 function checkPhaseProgress(elapsed) {
-  if (phaseTimes.cross == null && Cube.isCrossDone(virtualPattern)) phaseTimes.cross = elapsed;
-  if (phaseTimes.f2l == null && Cube.isF2LDone(virtualPattern))     phaseTimes.f2l   = elapsed;
-  if (phaseTimes.oll == null && Cube.isOLLDone(virtualPattern))     phaseTimes.oll   = elapsed;
+  const cross = Cube.isCrossDone(virtualPattern);
+  const f2l = Cube.isF2LDone(virtualPattern);
+  const oll = Cube.isOLLDone(virtualPattern);
+  if (phaseTimes.cross == null && cross) phaseTimes.cross = elapsed;
+  if (phaseTimes.f2l   == null && f2l)   phaseTimes.f2l   = elapsed;
+  if (phaseTimes.oll   == null && oll)   phaseTimes.oll   = elapsed;
+  updatePhaseIndicator();
+  if (window.__cubefDebug) {
+    const e = virtualPattern.patternData.EDGES;
+    const c = virtualPattern.patternData.CORNERS;
+    console.log(`[phase ${elapsed}ms] cross=${cross} f2l=${f2l} oll=${oll}`,
+      "EDGES.pieces[4-7]=", e.pieces.slice(4, 8), "ori[4-7]=", e.orientation.slice(4, 8),
+      "CORNERS.pieces[4-7]=", c.pieces.slice(4, 8), "ori[4-7]=", c.orientation.slice(4, 8));
+  }
 }
+window.__cubefDebug = true;
 
 function fmtPhase(ms) {
   if (ms == null) return "—";
