@@ -3,9 +3,99 @@
 <head>
   <meta charset="utf-8" />
   <title>cubef</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      font: 14px/1.4 -apple-system, system-ui, sans-serif;
+      background: #1a1a1a; color: #e0e0e0;
+      margin: 0; padding: 24px;
+      max-width: 900px; margin-inline: auto;
+    }
+    header {
+      display: flex; align-items: center; gap: 16px;
+      padding-bottom: 16px; border-bottom: 1px solid #333;
+    }
+    h1 { font-size: 18px; margin: 0; color: #c07848; flex: 1; }
+    button {
+      font: inherit; background: #5888b0; color: #fff;
+      border: 0; padding: 8px 16px; border-radius: 4px; cursor: pointer;
+    }
+    button:disabled { background: #444; cursor: default; }
+    .device { font: 13px ui-monospace, monospace; color: #888; }
+    .pill {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      font: 11px/1 ui-monospace, monospace; letter-spacing: 0.05em;
+      background: #333; color: #aaa;
+    }
+    .pill[data-state="READY"] { background: #2a5530; color: #88d8a0; }
+    .pill[data-state="SOLVING"] { background: #5a3030; color: #f0b878; }
+    .pill[data-state="DONE"] { background: #2a4060; color: #80b8e0; }
+    .panel {
+      margin-top: 16px; background: #232323; border: 1px solid #333;
+      border-radius: 6px; padding: 16px;
+    }
+    .scramble-text {
+      font: 18px/1.4 ui-monospace, Consolas, monospace;
+      color: #f0d090; word-spacing: 0.3em; padding: 8px 0;
+    }
+    twisty-player {
+      width: 100%; height: 320px;
+      --twisty-player-background: #1a1a1a;
+    }
+    .timer {
+      font: 700 56px/1 ui-monospace, monospace;
+      text-align: center; padding: 24px 0; color: #f0e0a0;
+    }
+    .message { color: #aaa; font-size: 13px; margin-top: 8px; }
+    .done-row {
+      display: flex; gap: 24px; align-items: baseline; flex-wrap: wrap;
+    }
+    .done-time {
+      font: 700 32px/1 ui-monospace, monospace; color: #80b8e0;
+    }
+    .done-solution {
+      font: 12px/1.4 ui-monospace, monospace;
+      color: #aaa; max-width: 100%; word-break: break-all;
+    }
+    .errors {
+      margin-top: 16px; min-height: 0;
+    }
+    .errors div {
+      color: #b85848; font: 12px ui-monospace, monospace;
+      padding: 4px 0;
+    }
+  </style>
 </head>
 <body>
-  <h1>cubef</h1>
-  <p>Backend scaffold. UI lands in the next commit.</p>
+  <header>
+    <h1>cubef</h1>
+    <span class="device" id="device">(no cube)</span>
+    <span class="pill" id="pill" data-state="IDLE">IDLE</span>
+    <button id="connect">Connect cube</button>
+    <button id="markSolved" disabled>Mark solved</button>
+    <button id="newScramble" disabled>New scramble</button>
+  </header>
+
+  <div class="panel">
+    <div class="scramble-text" id="scramble">—</div>
+    <twisty-player id="twisty" puzzle="3x3x3" background="none" control-panel="none" alg=""></twisty-player>
+    <div class="message" id="message">Connect a GAN cube to begin.</div>
+  </div>
+
+  <div class="panel">
+    <div class="timer" id="timer">0.000</div>
+  </div>
+
+  <div class="panel" id="done" hidden>
+    <div class="done-row">
+      <span>Solve time</span>
+      <span class="done-time" id="doneTime">—</span>
+    </div>
+    <div class="done-solution" id="doneSolution"></div>
+  </div>
+
+  <div class="errors" id="errors"></div>
+
+  <script type="module" src="/app.js"></script>
 </body>
 </html>
