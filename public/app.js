@@ -2,6 +2,7 @@ import { connectGanCube } from "https://esm.sh/gan-web-bluetooth@3.0.2";
 import { randomScrambleForEvent } from "https://cdn.cubing.net/v0/js/cubing/scramble";
 import "https://cdn.cubing.net/v0/js/cubing/twisty";
 import * as Cube from "./cube.js";
+import { identifyOLL, identifyPLL } from "./recognition.js";
 
 const STATE = {
   IDLE: "IDLE",
@@ -33,6 +34,10 @@ const ui = {
   phaseOLL: $("phaseOLL"),
   phasePLL: $("phasePLL"),
   phaseIndicator: $("phaseIndicator"),
+  ollName: $("ollName"),
+  ollAlg: $("ollAlg"),
+  pllName: $("pllName"),
+  pllAlg: $("pllAlg"),
   debug: $("debug"),
   dDE: $("d-de"),
   dEE: $("d-ee"),
@@ -54,6 +59,7 @@ let consumedMoves = [];        // original scramble moves fully completed (green
 let correctionsQueue = [];     // live corrections to apply before resuming originals (red text)
 let originalsRemaining = [];   // [{move, originalText}] — head morphs on partial progress; originalText is the as-scrambled label
 let phaseTimes = { cross: null, f2l: null, oll: null };
+let phasePatterns = { atF2L: null, atOLL: null };
 let phaseTracker = Cube.createPhaseTracker();
 let timerRaf = null;
 let flashTimer = null;
@@ -311,6 +317,7 @@ function onMove(event) {
   if (state === STATE.READY) {
     solveStartMs = performance.now();
     phaseTimes = { cross: null, f2l: null, oll: null };
+    phasePatterns = { atF2L: null, atOLL: null };
     phaseTracker = Cube.createPhaseTracker();
     solveMoves.push({ move, t: 0 });
     setState(STATE.SOLVING);
@@ -334,8 +341,8 @@ function checkPhaseProgress(elapsed) {
   const f2l   = phaseTracker.f2lDone(virtualPattern);
   const oll   = phaseTracker.ollDone(virtualPattern);
   if (phaseTimes.cross == null && cross) phaseTimes.cross = elapsed;
-  if (phaseTimes.f2l   == null && f2l)   phaseTimes.f2l   = elapsed;
-  if (phaseTimes.oll   == null && oll)   phaseTimes.oll   = elapsed;
+  if (phaseTimes.f2l   == null && f2l)   { phaseTimes.f2l = elapsed; phasePatterns.atF2L = virtualPattern; }
+  if (phaseTimes.oll   == null && oll)   { phaseTimes.oll = elapsed; phasePatterns.atOLL = virtualPattern; }
   updatePhaseIndicator();
   updateDebugPanel(cross, f2l, oll);
 }
@@ -374,6 +381,7 @@ async function finishSolve() {
   ui.doneTime.textContent = fmtTime(time_ms);
   ui.doneSolution.textContent = solveMoves.map((m) => m.move).join(" ");
   renderPhases(time_ms);
+  renderRecognition();
   setState(STATE.DONE);
 
   try {
@@ -393,6 +401,25 @@ async function finishSolve() {
     if (!resp.ok) logError(`POST /api/solves: ${resp.status}`);
   } catch (e) {
     logError(`POST /api/solves failed: ${e.message}`);
+  }
+}
+
+function renderRecognition() {
+  const crossFace = phaseTracker.getCrossFace();
+  if (!crossFace) return;
+  if (phasePatterns.atF2L) {
+    try {
+      const oll = identifyOLL(phasePatterns.atF2L, crossFace);
+      ui.ollName.textContent = oll.name;
+      ui.ollAlg.textContent  = oll.alg;
+    } catch (e) { logError(`OLL recognize failed: ${e.message}`); }
+  }
+  if (phasePatterns.atOLL) {
+    try {
+      const pll = identifyPLL(phasePatterns.atOLL, crossFace);
+      ui.pllName.textContent = pll.name;
+      ui.pllAlg.textContent  = pll.alg;
+    } catch (e) { logError(`PLL recognize failed: ${e.message}`); }
   }
 }
 

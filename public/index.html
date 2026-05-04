@@ -85,6 +85,14 @@
       font: 12px/1.4 ui-monospace, monospace;
       color: #aaa; max-width: 100%; word-break: break-all;
     }
+    .recognition {
+      display: grid; grid-template-columns: 80px 1fr;
+      gap: 4px 12px; margin: 12px 0;
+      font: 12px/1.4 ui-monospace, monospace;
+    }
+    .recognition .label { color: #888; letter-spacing: 0.05em; text-transform: uppercase; align-self: center; }
+    .recognition .name { color: #c07848; font-weight: 700; }
+    .recognition .alg { color: #aaa; font-size: 11px; }
     .phases {
       display: grid; grid-template-columns: repeat(4, 1fr);
       gap: 12px; margin: 12px 0;
@@ -153,6 +161,12 @@
       <div><span class="phase-label">F2L</span><span class="phase-time" id="phaseF2L">—</span></div>
       <div><span class="phase-label">OLL</span><span class="phase-time" id="phaseOLL">—</span></div>
       <div><span class="phase-label">PLL</span><span class="phase-time" id="phasePLL">—</span></div>
+    </div>
+    <div class="recognition">
+      <span class="label">OLL</span>
+      <div><div class="name" id="ollName">—</div><div class="alg" id="ollAlg"></div></div>
+      <span class="label">PLL</span>
+      <div><div class="name" id="pllName">—</div><div class="alg" id="pllAlg"></div></div>
     </div>
     <div class="done-solution" id="doneSolution"></div>
   </div>
