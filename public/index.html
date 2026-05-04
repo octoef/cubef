@@ -47,6 +47,13 @@
       text-align: center; padding: 24px 0; color: #f0e0a0;
     }
     .message { color: #aaa; font-size: 13px; margin-top: 8px; }
+    .facelets {
+      margin-top: 6px; padding: 6px 8px;
+      background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 4px;
+      font: 11px/1.4 ui-monospace, monospace;
+      color: #888; word-break: break-all;
+    }
+    .facelets b { color: #c0c0c0; font-weight: 400; margin-right: 6px; }
     .done-row {
       display: flex; gap: 24px; align-items: baseline; flex-wrap: wrap;
     }
@@ -80,6 +87,7 @@
     <div class="scramble-text" id="scramble">—</div>
     <twisty-player id="twisty" puzzle="3x3x3" background="none" control-panel="none" alg=""></twisty-player>
     <div class="message" id="message">Connect a GAN cube to begin.</div>
+    <div class="facelets" id="facelets" hidden></div>
   </div>
 
   <div class="panel">

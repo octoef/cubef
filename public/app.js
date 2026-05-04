@@ -23,6 +23,7 @@ const ui = {
   message: $("message"),
   scramble: $("scramble"),
   twisty: $("twisty"),
+  facelets: $("facelets"),
   timer: $("timer"),
   doneBox: $("done"),
   doneTime: $("doneTime"),
@@ -36,8 +37,15 @@ let scrambleAlg = null;        // Alg from cubing.js
 let targetPattern = null;      // KPattern after scramble applied to solved
 let virtualPattern = null;     // KPattern tracking the cube's actual state
 let solveStartMs = null;
-let solveMoves = [];           // [{move, t}]
+let solveMoves = [];           // [{move, t}] — reset every solve
+let userMoves = [];            // every move since scramble generated, for live mirror
 let timerRaf = null;
+
+function mirrorUserState() {
+  ui.twisty.experimentalSetupAlg = userMoves.join(" ");
+  ui.twisty.experimentalSetupAnchor = "end";
+  ui.twisty.alg = "";
+}
 
 function setState(next) {
   state = next;
@@ -133,9 +141,11 @@ async function connect() {
 }
 
 function onFacelets(event) {
+  ui.facelets.hidden = false;
+  ui.facelets.innerHTML = `<b>FACELETS</b>${event.facelets}`;
   if (!Cube.isFaceletsSolved(event.facelets)) {
     ui.message.textContent =
-      `Cube reads as not solved (${event.facelets}). Solve it, or click Mark solved.`;
+      "Cube reads as not solved. Solve it, or click Mark solved.";
     return;
   }
   if (state === STATE.IDLE) generateScramble();
@@ -144,12 +154,11 @@ function onFacelets(event) {
 async function generateScramble() {
   scrambleAlg = await randomScrambleForEvent("333");
   ui.scramble.textContent = scrambleAlg.toString();
-  ui.twisty.experimentalSetupAlg = scrambleAlg.toString();
-  ui.twisty.experimentalSetupAnchor = "end";
-  ui.twisty.alg = "";
   virtualPattern = Cube.solvedPattern();
   targetPattern = Cube.applyAlg(virtualPattern, scrambleAlg);
   solveMoves = [];
+  userMoves = [];
+  mirrorUserState();
   setState(STATE.SCRAMBLE_GENERATED);
 }
 
@@ -157,10 +166,13 @@ function onMove(event) {
   const move = event.move;
   if (!virtualPattern) return;
 
+  userMoves.push(move);
+  virtualPattern = Cube.applyMove(virtualPattern, move);
+  mirrorUserState();
+
   if (state === STATE.SCRAMBLE_GENERATED) setState(STATE.AWAITING_SCRAMBLE);
 
   if (state === STATE.AWAITING_SCRAMBLE) {
-    virtualPattern = Cube.applyMove(virtualPattern, move);
     if (Cube.isIdentical(virtualPattern, targetPattern)) setState(STATE.READY);
     return;
   }
@@ -168,7 +180,6 @@ function onMove(event) {
   if (state === STATE.READY) {
     solveStartMs = performance.now();
     solveMoves.push({ move, t: 0 });
-    virtualPattern = Cube.applyMove(virtualPattern, move);
     setState(STATE.SOLVING);
     timerRaf = requestAnimationFrame(tickTimer);
     if (Cube.isSolved(virtualPattern)) finishSolve();
@@ -177,7 +188,6 @@ function onMove(event) {
 
   if (state === STATE.SOLVING) {
     solveMoves.push({ move, t: Math.round(performance.now() - solveStartMs) });
-    virtualPattern = Cube.applyMove(virtualPattern, move);
     if (Cube.isSolved(virtualPattern)) finishSolve();
   }
 }
