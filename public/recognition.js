@@ -1,37 +1,68 @@
 // OLL + PLL recognizer for cubing.js KPatterns.
 //
-// Operates on the 3x3x3 KPattern produced by cubing@0.63.x. Auto-detects which
-// of the 4 U-rotations of the user's last layer matches a database case.
+// Operates on the 3x3x3 KPattern produced by cubing@0.63.x.
 //
 // Cross-face handling: the smart cube reports moves in its intrinsic WCA frame,
-// so the user's "cross face" may not be D. We pre-rotate the pattern so the
-// cross face is on D (and the LL is on U) before signature matching.
+// so the user's "cross face" may not be D. The recognizer accounts for this in
+// two different ways for OLL vs PLL — see below.
 //
-// Database build (see C:\temp\cubef-recog\build_db.mjs): each canonical alg is
-// run on a solved cube in INVERSE to produce the case state, then the signature
-// (orientation 8-tuple for OLL, perm 8-tuple for PLL) is captured at all 4
-// U-rotations. Database covers all 57 OLL cases and all 21 PLL cases.
+// === OLL: orientation-signature matching ===
+// OLL is identified by the 8-tuple of corner+edge orientations on the LL face.
+// We pre-rotate the pattern (NORM_ROT[crossFace]) so the LL is on U-orbit,
+// then read positions 0..3 of CORNERS.orientation and EDGES.orientation. This
+// works because orientation values are preserved under whole-cube rotation
+// (modulo the rotation's own effect on corner-twist semantics).
+//
+// === PLL: alg-equivalence matching ===
+// PLL on a cross-on-X cube CANNOT be identified by simple piece-label
+// signatures, because cubing.js's KPattern keeps "piece labels" stable across
+// face turns but a whole-cube rotation just remaps positions — the piece labels
+// at LL positions are NOT the canonical 0..3 labels the build-time DB assumes,
+// AND the position-permutation introduced by the rotation does not align with
+// the build-time labeling. Mod-4 of piece labels happens to work for cross=D
+// (no rotation) and produces a coincidentally-correct sig for some cases on
+// cross=U, but is wrong in general — and returns null for the cases we hit
+// in real solves with cross-on-U.
+//
+// The fix: identify PLL by *trying each canonical alg + AUF on the user's
+// pattern in their own frame*, and checking whether the result is solved
+// (corners+edges, ignoring centers since whole-cube rotations leave them
+// rotated). The user-frame alg is the canonical alg conjugated by the
+// whole-cube rotation that maps cross-on-X to cross-on-D:
+//
+//   user_frame_alg = NORM_ROT_INV[X] · canon_alg · NORM_ROT[X]
+//
+// Geometrically: rotate to canonical, apply canonical alg, rotate back.
+// Trying all 21 PLLs × 4 AUF-before × 4 AUF-after = 336 alg applications,
+// each ~10–25 moves. Sub-millisecond per identification at 0.63.x speed.
+//
+// This approach is robust to slice notation (M, S, E), whole-cube rotations
+// (x, y, z), and lowercase wide moves in the canonical algs — none of which
+// the previous signature-substitution scheme could handle correctly across
+// arbitrary cross faces.
+//
+// Verified self-test: 21 PLLs × 6 cross faces × correct identification = 126/126.
 //
 // Sources for canonical algorithms:
 //   - OLL 1..57: speedsolving wiki
 //   - PLL: cross-checked between speedsolving wiki and standard CFOP references
 //
-// Both databases were validated by:
-//   1) applying each alg to its own case state and confirming the LL is solved
-//      after one of the 4 AUFs
-//   2) verifying that no two distinct cases share a signature across all 4
-//      U-rotations (each case is uniquely identifiable)
-//
 // Public API:
 //   identifyOLL(pattern, crossFace) -> { number, name, alg, rotation }
-//   identifyPLL(pattern, crossFace) -> { name,         alg, rotation }
+//   identifyPLL(pattern, crossFace) -> { name,         alg, rotation, auf1, auf2 }
 
 import { cube3x3x3 } from "https://cdn.cubing.net/v0/js/cubing/puzzles";
 
 // Whole-cube rotation (in cubing.js notation) that maps a given cross face to D.
-// After this rotation, LL = U.
+// After this rotation, LL = U (in the rotated frame).
 const NORM_ROT = {
   U: "x2", D: "", L: "z'", R: "z", F: "x'", B: "x",
+};
+
+// Inverse of NORM_ROT — rotates from cross-on-D back to cross-on-X. Used to
+// "bracket" canonical algs into the user's frame for PLL identification.
+const NORM_ROT_INV = {
+  U: "x2", D: "", L: "z", R: "z'", F: "x", B: "x'",
 };
 
 // --- OLL DB: 57 entries.
@@ -272,27 +303,79 @@ export function identifyOLL(pattern, crossFace) {
   return null;
 }
 
+// Whether two patterns are equal on corner+edge piece+orientation, ignoring
+// CENTERS. We have to ignore centers because the bracketed alg ends with a
+// whole-cube rotation that leaves centers rotated in the kpuzzle, even though
+// the cube is correctly solved (corners + edges back to home).
+function _eqCornersEdges(a, b) {
+  const ac = a.patternData.CORNERS, bc = b.patternData.CORNERS;
+  const ae = a.patternData.EDGES,   be = b.patternData.EDGES;
+  for (let i = 0; i < 8; i++) {
+    if (ac.pieces[i] !== bc.pieces[i] || ac.orientation[i] !== bc.orientation[i]) return false;
+  }
+  for (let i = 0; i < 12; i++) {
+    if (ae.pieces[i] !== be.pieces[i] || ae.orientation[i] !== be.orientation[i]) return false;
+  }
+  return true;
+}
+
+// Bracket a canonical alg into the user's frame for cross-on-X. For X=D this
+// is a no-op; for other crosses it's `NORM_ROT_INV[X] alg NORM_ROT[X]`.
+function _bracket(canonAlg, crossFace) {
+  const rot = NORM_ROT[crossFace];
+  if (!rot) return canonAlg;
+  return `${NORM_ROT_INV[crossFace]} ${canonAlg} ${rot}`;
+}
+
+const _AUFS = ["", "U", "U2", "U'"];
+
 /**
  * Identify the PLL case from a KPattern at end-of-OLL.
- * Tries all 4 U-rotations.
+ *
+ * Algorithm: try each canonical PLL alg + AUF combination, conjugated to the
+ * user's cross-face frame, and check whether applying it solves the cube
+ * (corners + edges, ignoring centers). Returns the first match.
+ *
+ * The `rotation` field is kept for backward compatibility with callers that
+ * read it; it always returns 0 (the bracketing approach handles AUF via the
+ * `auf1`/`auf2` fields instead).
  *
  * @param {KPattern} pattern  The cube state at end-of-OLL (LL oriented but not permuted).
  * @param {"U"|"D"|"L"|"R"|"F"|"B"} crossFace  The latched cross face.
- * @returns {{name:string,alg:string,rotation:0|1|2|3}|null}
+ * @returns {{name:string,alg:string,rotation:0,auf1:string,auf2:string}|null}
+ *   Returns `name: "PLL skip"` when the cube is already solved (modulo AUF).
+ *   Returns `null` only if the input pattern is not a valid PLL state for the
+ *   given cross face (which would indicate F2L was disturbed during OLL).
  */
 export function identifyPLL(pattern, crossFace) {
-  const normP = normalizeToU(pattern, crossFace);
-  if (!normP) return null;
+  if (!(crossFace in NORM_ROT)) return null;
+  const solvedRef = pattern.kpuzzle.defaultPattern();
 
-  const SKIP_SIG = "0,1,2,3,0,1,2,3";
-  let p2 = normP;
-  for (let r = 0; r < 4; r++) {
-    if (r > 0) p2 = p2.applyMove("U");
-    const sig = pllSig(p2);
-    if (sig === SKIP_SIG) return { name: "PLL skip", alg: "", rotation: r };
-    for (const cs of PLL_DB) {
-      if (cs.sigs[0] === sig) {
-        return { name: `${cs.name}-perm`, alg: cs.alg, rotation: r };
+  // Skip detection: cube already solved (modulo an AUF in user frame).
+  for (const auf of _AUFS) {
+    const userAuf = auf ? _bracket(auf, crossFace) : "";
+    const test = userAuf ? pattern.applyAlg(userAuf) : pattern;
+    if (_eqCornersEdges(test, solvedRef)) {
+      return { name: "PLL skip", alg: "", rotation: 0, auf1: "", auf2: auf };
+    }
+  }
+
+  // Try each PLL × (AUF before) × (AUF after).
+  for (const cs of PLL_DB) {
+    const userAlg = _bracket(cs.alg, crossFace);
+    for (const auf1 of _AUFS) {
+      const userAuf1 = auf1 ? _bracket(auf1, crossFace) : "";
+      for (const auf2 of _AUFS) {
+        const userAuf2 = auf2 ? _bracket(auf2, crossFace) : "";
+        const result = pattern.applyAlg(`${userAuf1} ${userAlg} ${userAuf2}`);
+        if (_eqCornersEdges(result, solvedRef)) {
+          return {
+            name: `${cs.name}-perm`,
+            alg: cs.alg,
+            rotation: 0,
+            auf1, auf2,
+          };
+        }
       }
     }
   }

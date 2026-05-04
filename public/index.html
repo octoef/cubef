@@ -86,13 +86,20 @@
       color: #aaa; max-width: 100%; word-break: break-all;
     }
     .recognition {
-      display: grid; grid-template-columns: 80px 1fr;
-      gap: 4px 12px; margin: 12px 0;
+      display: grid; grid-template-columns: 80px 80px 1fr;
+      gap: 8px 12px; margin: 12px 0; align-items: center;
       font: 12px/1.4 ui-monospace, monospace;
     }
     .recognition .label { color: #888; letter-spacing: 0.05em; text-transform: uppercase; align-self: center; }
     .recognition .name { color: #c07848; font-weight: 700; }
-    .recognition .alg { color: #aaa; font-size: 11px; }
+    .recognition .alg { color: #aaa; font-size: 11px; word-break: break-word; }
+    .case-diagram {
+      width: 80px; height: 80px;
+      background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 4px;
+      --twisty-player-background: #1a1a1a;
+      display: block;
+    }
+    .case-diagram[hidden] { display: none; }
     .phases {
       display: grid; grid-template-columns: repeat(4, 1fr);
       gap: 12px; margin: 12px 0;
@@ -164,8 +171,26 @@
     </div>
     <div class="recognition">
       <span class="label">OLL</span>
+      <twisty-player class="case-diagram" id="ollDiagram" hidden
+        puzzle="3x3x3"
+        visualization="experimental-2D-LL-face"
+        experimental-stickering="OLL"
+        experimental-setup-anchor="end"
+        hint-facelets="none"
+        background="none"
+        control-panel="none"
+        alg=""></twisty-player>
       <div><div class="name" id="ollName">—</div><div class="alg" id="ollAlg"></div></div>
       <span class="label">PLL</span>
+      <twisty-player class="case-diagram" id="pllDiagram" hidden
+        puzzle="3x3x3"
+        visualization="experimental-2D-LL-face"
+        experimental-stickering="PLL"
+        experimental-setup-anchor="end"
+        hint-facelets="none"
+        background="none"
+        control-panel="none"
+        alg=""></twisty-player>
       <div><div class="name" id="pllName">—</div><div class="alg" id="pllAlg"></div></div>
     </div>
     <div class="done-solution" id="doneSolution"></div>

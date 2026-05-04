@@ -1,0 +1,13 @@
+{
+  "id": "9357a214-6f9c-4703-9963-826413c3ad6b",
+  "scramble": "L' R' D2 B2 D2 L' D2 R2 U2 B2 U2 R U B' R' F D U B L' R2",
+  "time_ms": 19712,
+  "cross_ms": 3533,
+  "f2l_ms": 10688,
+  "oll_ms": 16539,
+  "expected": {
+    "oll": "OLL 54 (Anti-Frying Pan)",
+    "pll": "T-perm or similar — recognizer returned null"
+  },
+  "solution_compact": "D' B R R R U' F' R U' R R U D L' D L D R' D' R R D R' D B' D' B D' F' D D F D D L B' L' B D D D L D' L' D L D L' D L' F L F' L D' D' L' D' R F L' F' L' L R' L D L D' L' L' L' B B L F L' B B L F' L D D"
+}

@@ -1,5 +1,6 @@
 import { connectGanCube } from "https://esm.sh/gan-web-bluetooth@3.0.2";
 import { randomScrambleForEvent } from "https://cdn.cubing.net/v0/js/cubing/scramble";
+import { Alg } from "https://cdn.cubing.net/v0/js/cubing/alg";
 import "https://cdn.cubing.net/v0/js/cubing/twisty";
 import * as Cube from "./cube.js";
 import { identifyOLL, identifyPLL } from "./recognition.js";
@@ -36,8 +37,10 @@ const ui = {
   phaseIndicator: $("phaseIndicator"),
   ollName: $("ollName"),
   ollAlg: $("ollAlg"),
+  ollDiagram: $("ollDiagram"),
   pllName: $("pllName"),
   pllAlg: $("pllAlg"),
+  pllDiagram: $("pllDiagram"),
   debug: $("debug"),
   dDE: $("d-de"),
   dEE: $("d-ee"),
@@ -404,21 +407,54 @@ async function finishSolve() {
   }
 }
 
+// Render the canonical case state on a `<twisty-player>` configured for 2D
+// last-layer-face view. We display SOLVED.applyAlg(inv(canon_alg)) by setting
+// `experimental-setup-alg` to the inverted alg and leaving `alg` empty —
+// `setup-anchor="end"` (or "start" when alg is empty) shows that state
+// statically.
+function setDiagram(elem, canonAlg) {
+  if (!elem) return;
+  if (!canonAlg) { elem.hidden = true; return; }
+  try {
+    const inverted = new Alg(canonAlg).invert().toString();
+    elem.experimentalSetupAlg = inverted;
+    elem.alg = "";
+    elem.hidden = false;
+  } catch (e) {
+    elem.hidden = true;
+    logError(`diagram setup failed: ${e.message}`);
+  }
+}
+
 function renderRecognition() {
   const crossFace = phaseTracker.getCrossFace();
   if (!crossFace) return;
   if (phasePatterns.atF2L) {
     try {
       const oll = identifyOLL(phasePatterns.atF2L, crossFace);
-      ui.ollName.textContent = oll.name;
-      ui.ollAlg.textContent  = oll.alg;
+      if (oll) {
+        ui.ollName.textContent = oll.name;
+        ui.ollAlg.textContent  = oll.alg;
+        setDiagram(ui.ollDiagram, oll.alg);
+      } else {
+        ui.ollName.textContent = "(unrecognized)";
+        ui.ollAlg.textContent = "";
+        if (ui.ollDiagram) ui.ollDiagram.hidden = true;
+      }
     } catch (e) { logError(`OLL recognize failed: ${e.message}`); }
   }
   if (phasePatterns.atOLL) {
     try {
       const pll = identifyPLL(phasePatterns.atOLL, crossFace);
-      ui.pllName.textContent = pll.name;
-      ui.pllAlg.textContent  = pll.alg;
+      if (pll) {
+        ui.pllName.textContent = pll.name;
+        ui.pllAlg.textContent  = pll.alg;
+        setDiagram(ui.pllDiagram, pll.alg);
+      } else {
+        ui.pllName.textContent = "(unrecognized)";
+        ui.pllAlg.textContent = "";
+        if (ui.pllDiagram) ui.pllDiagram.hidden = true;
+      }
     } catch (e) { logError(`PLL recognize failed: ${e.message}`); }
   }
 }
