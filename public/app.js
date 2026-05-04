@@ -33,6 +33,13 @@ const ui = {
   phaseOLL: $("phaseOLL"),
   phasePLL: $("phasePLL"),
   phaseIndicator: $("phaseIndicator"),
+  debug: $("debug"),
+  dDE: $("d-de"),
+  dEE: $("d-ee"),
+  dDC: $("d-dc"),
+  dUE: $("d-ue"),
+  dUC: $("d-uc"),
+  dChecks: $("d-checks"),
   errors: $("errors"),
 };
 
@@ -125,6 +132,7 @@ function renderForState() {
     state === STATE.DONE;
   ui.phaseIndicator.style.display =
     state === STATE.SOLVING || state === STATE.DONE ? "flex" : "none";
+  ui.debug.hidden = !(state === STATE.SOLVING || state === STATE.DONE);
 
   switch (state) {
     case STATE.IDLE:
@@ -325,15 +333,30 @@ function checkPhaseProgress(elapsed) {
   if (phaseTimes.f2l   == null && f2l)   phaseTimes.f2l   = elapsed;
   if (phaseTimes.oll   == null && oll)   phaseTimes.oll   = elapsed;
   updatePhaseIndicator();
-  if (window.__cubefDebug) {
-    const e = virtualPattern.patternData.EDGES;
-    const c = virtualPattern.patternData.CORNERS;
-    console.log(`[phase ${elapsed}ms] cross=${cross} f2l=${f2l} oll=${oll}`,
-      "EDGES.pieces[4-7]=", e.pieces.slice(4, 8), "ori[4-7]=", e.orientation.slice(4, 8),
-      "CORNERS.pieces[4-7]=", c.pieces.slice(4, 8), "ori[4-7]=", c.orientation.slice(4, 8));
-  }
+  updateDebugPanel(cross, f2l, oll);
 }
-window.__cubefDebug = true;
+
+function fmtArrSeg(pieces, orient, indices) {
+  return indices.map((i) => {
+    const ok = pieces[i] === i && orient[i] === 0;
+    return `<span class="${ok ? "ok" : "no"}">${i}:${pieces[i]}/${orient[i]}</span>`;
+  }).join(" ");
+}
+
+function updateDebugPanel(cross, f2l, oll) {
+  if (!virtualPattern) return;
+  const e = virtualPattern.patternData.EDGES;
+  const c = virtualPattern.patternData.CORNERS;
+  ui.dDE.innerHTML = fmtArrSeg(e.pieces, e.orientation, [4, 5, 6, 7]);
+  ui.dEE.innerHTML = fmtArrSeg(e.pieces, e.orientation, [8, 9, 10, 11]);
+  ui.dDC.innerHTML = fmtArrSeg(c.pieces, c.orientation, [4, 5, 6, 7]);
+  ui.dUE.innerHTML = fmtArrSeg(e.pieces, e.orientation, [0, 1, 2, 3]);
+  ui.dUC.innerHTML = fmtArrSeg(c.pieces, c.orientation, [0, 1, 2, 3]);
+  ui.dChecks.innerHTML =
+    `<span class="${cross ? "ok" : "no"}">cross=${cross}</span> ` +
+    `<span class="${f2l ? "ok" : "no"}">f2l=${f2l}</span> ` +
+    `<span class="${oll ? "ok" : "no"}">oll=${oll}</span>`;
+}
 
 function fmtPhase(ms) {
   if (ms == null) return "—";

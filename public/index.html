@@ -50,6 +50,15 @@
     .phase-indicator > span { padding: 2px 8px; border-radius: 3px; background: #1a1a1a; }
     .phase-indicator > span.done { color: #6cdb6c; background: #1f2a20; }
     .phase-indicator > span.active { color: #80c0f0; background: #1a2a40; font-weight: 700; }
+    .debug-panel {
+      margin-top: 8px; padding: 8px;
+      background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 4px;
+      font: 11px/1.5 ui-monospace, monospace; color: #888;
+    }
+    .debug-panel .row { display: flex; gap: 12px; }
+    .debug-panel .row > span:first-child { color: #c08060; min-width: 110px; }
+    .debug-panel .ok { color: #6cdb6c; }
+    .debug-panel .no { color: #888; }
     twisty-player {
       width: 100%; height: 320px;
       --twisty-player-background: #1a1a1a;
@@ -123,6 +132,14 @@
       <span data-phase="f2l">F2L</span>
       <span data-phase="oll">OLL</span>
       <span data-phase="pll">PLL</span>
+    </div>
+    <div class="debug-panel" id="debug" hidden>
+      <div class="row"><span>D-edges (4-7)</span><span id="d-de"></span></div>
+      <div class="row"><span>E-edges (8-11)</span><span id="d-ee"></span></div>
+      <div class="row"><span>D-corners (4-7)</span><span id="d-dc"></span></div>
+      <div class="row"><span>U-edges (0-3)</span><span id="d-ue"></span></div>
+      <div class="row"><span>U-corners (0-3)</span><span id="d-uc"></span></div>
+      <div class="row"><span>checks</span><span id="d-checks"></span></div>
     </div>
   </div>
 
