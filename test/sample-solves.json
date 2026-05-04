@@ -1,0 +1,17 @@
+[
+  {
+    "id": "54a5a666-ca8e-4200-85d5-1f968ef89df3",
+    "scramble": "L' F2 R' D2 R' B2 D2 R2 D2 U2 R D2 F' U L' B R' B2 F2 D' F2",
+    "time_ms": 22640,
+    "current_detector_results": { "cross_ms": 13750, "f2l_ms": 22640, "oll_ms": 22640 },
+    "user_reported_phases": "User self-reports CFOP. Cross detection (13.75s) looked correct to user. F2L/OLL/PLL all detected at 22.64s = solve completion = WRONG. Real F2L was somewhere mid-solve.",
+    "solution_moves_compact": "F' L' U L' L' F L R' D R R D R' D L D' D' L' D F' D' F F D F' D R' D' R L' D L D L' D D L D D L' D L D R' D' R' B R B' D R D D D' R F' R' B R F R' B' R F R' B R F' R' B' R' L R' L U' L R' L R' D' R' L R' L U' U' R' L L R' D' R' L L R' U U' U' R' L R' L"
+  },
+  {
+    "id": "78697ba4-007c-44c2-bc24-1fc35f62314b",
+    "scramble": "F' D' R' L' U' R D' R2 B F2 U' F2 B2 L2 U' D2 R2 F2 D' F2 R",
+    "time_ms": 15686,
+    "current_detector_results": { "cross_ms": 15685, "f2l_ms": 15685, "oll_ms": 15685 },
+    "note": "Earlier solve before the 22.6s one. All phases detected at end = also wrong."
+  }
+]

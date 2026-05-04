@@ -54,6 +54,7 @@ let consumedMoves = [];        // original scramble moves fully completed (green
 let correctionsQueue = [];     // live corrections to apply before resuming originals (red text)
 let originalsRemaining = [];   // [{move, originalText}] — head morphs on partial progress; originalText is the as-scrambled label
 let phaseTimes = { cross: null, f2l: null, oll: null };
+let phaseTracker = Cube.createPhaseTracker();
 let timerRaf = null;
 let flashTimer = null;
 
@@ -199,6 +200,8 @@ window.addEventListener("unhandledrejection", (e) =>
   logError(`unhandled: ${e.reason?.message ?? e.reason}`),
 );
 
+Cube.selfTest().catch((e) => logError(`selfTest failed: ${e.message}`));
+
 function fmtTime(ms) {
   const s = ms / 1000;
   if (s < 60) return s.toFixed(3);
@@ -308,6 +311,7 @@ function onMove(event) {
   if (state === STATE.READY) {
     solveStartMs = performance.now();
     phaseTimes = { cross: null, f2l: null, oll: null };
+    phaseTracker = Cube.createPhaseTracker();
     solveMoves.push({ move, t: 0 });
     setState(STATE.SOLVING);
     updatePhaseIndicator();
@@ -326,9 +330,9 @@ function onMove(event) {
 }
 
 function checkPhaseProgress(elapsed) {
-  const cross = Cube.isCrossDone(virtualPattern);
-  const f2l = Cube.isF2LDone(virtualPattern);
-  const oll = Cube.isOLLDone(virtualPattern);
+  const cross = phaseTracker.crossDone(virtualPattern);
+  const f2l   = phaseTracker.f2lDone(virtualPattern);
+  const oll   = phaseTracker.ollDone(virtualPattern);
   if (phaseTimes.cross == null && cross) phaseTimes.cross = elapsed;
   if (phaseTimes.f2l   == null && f2l)   phaseTimes.f2l   = elapsed;
   if (phaseTimes.oll   == null && oll)   phaseTimes.oll   = elapsed;
