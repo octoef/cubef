@@ -19,7 +19,7 @@ Layer 1 — single-solve loop (connect → scramble → verify → time → reco
 | Path | What |
 |---|---|
 | `spike/` | Pre-build BT prototype — minimal page that pairs a GAN cube and logs moves. Served by tiny static `server.js`. |
-| `src/` | Backend (Fastify) — TBD |
+| `src/` | Backend (Fastify + better-sqlite3) — `POST /api/solves`, `GET /api/solves/:id`, `GET /api/health` |
 | `public/` | Frontend (single-page) — TBD |
 
 ## Constraints

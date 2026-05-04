@@ -1,0 +1,14 @@
+services:
+  cubef:
+    container_name: cubef
+    build: .
+    ports:
+      - "4001:4001"
+    environment:
+      - PORT=4001
+      - HOST=0.0.0.0
+      - CUBEF_DB=/cubef/cube.db
+      - LOG_LEVEL=info
+    volumes:
+      - /cubef:/cubef
+    restart: unless-stopped

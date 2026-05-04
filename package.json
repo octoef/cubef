@@ -1,0 +1,16 @@
+{
+  "name": "cubef",
+  "version": "0.1.0",
+  "description": "Web-based smart cube companion: scramble, auto-time, reconstruct.",
+  "type": "module",
+  "scripts": {
+    "dev": "node src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.2.0",
+    "@fastify/static": "^9.0.0",
+    "better-sqlite3": "^12.6.2",
+    "fastify": "^5.7.4"
+  }
+}
