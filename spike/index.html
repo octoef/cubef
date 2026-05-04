@@ -111,6 +111,9 @@
             logMove(`[${event.type}] ${JSON.stringify(event).slice(0, 120)}`);
           }
         });
+
+        // GAN protocol gates MOVE events behind first FACELETS reply
+        await conn.sendCubeCommand({ type: "REQUEST_FACELETS" });
       } catch (err) {
         setStatus(`error: ${err.message}`, "err");
         logError(`connect failed: ${err.message}`);
