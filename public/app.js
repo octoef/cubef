@@ -394,7 +394,7 @@ async function finishSolve() {
   // Render after DONE panel is visible — twisty-player can't init its
   // scene while inside a display:none parent.
   await customElements.whenDefined("twisty-player");
-  renderRecognition();
+  await renderRecognition();
   jumpReplay("solved");
 
   try {
@@ -419,26 +419,48 @@ async function finishSolve() {
 
 // Render the recognition row.
 //
-// Two cubing.js quirks force us to rebuild the row from scratch each call
-// rather than mutating the original elements:
+// cubing.js's <twisty-player> uses a lazy-init IntersectionObserver gated
+// on intersectionRect.height > 0. When a player is first connected inside
+// a display:none ancestor (the #done panel before a solve completes), the
+// per-instance init gate latches "not yet" and the 3D scene is never
+// created — and the gate doesn't recover even after the ancestor becomes
+// visible. Worse, the failure leaks: a fresh twisty-player appended into
+// the same parent that previously held a poisoned one also fails.
 //
-// 1. <twisty-player> uses a lazy-init IntersectionObserver gated on
-//    `intersectionRect.height > 0`. If a player is in a `display:none`
-//    ancestor when first connected, the per-instance `#n` flag stays false
-//    and the 3D scene is never created. Even after the ancestor becomes
-//    visible, the gate doesn't recover. Empirically, also any *new*
-//    twisty-player added into the same `.recognition` container as those
-//    poisoned originals fails to render — the failure leaks across siblings.
-//
-// 2. The cure that does work is to delete the original `.recognition`
-//    element entirely and append a freshly-created sibling with brand-new
-//    `<twisty-player>` children built via innerHTML. Tested in isolation:
-//    fresh players in a fresh parent appended to a now-visible `#done`
-//    render correctly.
+// Workaround: keep ONE off-screen <twisty-player> appended directly to
+// <body> (which is never display:none). For each case (OLL, PLL) we set
+// its setup-alg, wait a beat for the scene to update, call
+// experimentalScreenshot() to extract a PNG data URL, and blit it into
+// the recognition row as an <img>. This sidesteps the IntersectionObserver
+// bug entirely for the case diagrams while still using cubing.js's
+// canonical 3D renderer (so colors, rotation, hint stickers all match the
+// main twisty-player).
 //
 // We also prepend `x2 ` (VIEW_ROT) to each setup-alg so the diagrams render
 // rotated 180° around the L-R axis — yellow on top, matching the user's
 // physical cube orientation.
+
+// Off-screen player used to render OLL/PLL case states into <img> blits.
+// Larger than the on-screen 120px slot so the rasterised PNG looks crisp
+// after CSS downsizing.
+let offscreenPlayer = null;
+function ensureOffscreenPlayer() {
+  if (offscreenPlayer) return offscreenPlayer;
+  const tp = document.createElement("twisty-player");
+  tp.setAttribute("puzzle", "3x3x3");
+  tp.setAttribute("background", "none");
+  tp.setAttribute("control-panel", "none");
+  tp.setAttribute("hint-facelets", "none");
+  // Position off-screen but in flow so cubing.js's IntersectionObserver
+  // sees a non-zero intersectionRect against the viewport.
+  tp.style.cssText =
+    "position:fixed;left:-9999px;top:-9999px;width:600px;height:600px;" +
+    "pointer-events:none;visibility:hidden;";
+  document.body.appendChild(tp);
+  offscreenPlayer = tp;
+  return tp;
+}
+
 function setupAlgFor(canonAlg) {
   if (!canonAlg) return VIEW_ROT;
   try {
@@ -453,7 +475,34 @@ function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-function renderRecognition() {
+// Drive the off-screen player to a given setup state and capture a PNG
+// data URL. Returns "" if capture fails (caller falls back to a blank
+// placeholder so the layout stays stable).
+async function captureCaseDiagram(setupAlg) {
+  const tp = ensureOffscreenPlayer();
+  tp.experimentalSetupAlg = setupAlg;
+  tp.experimentalSetupAnchor = "end";
+  tp.alg = "";
+  // Two rAF ticks let the cubing.js scheduler apply the setup and re-render
+  // before we read pixels back. Empirically a single rAF can race the
+  // three.js frame; two is reliable.
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // Plus one short timeout to cover the texture-load path on first capture.
+  await new Promise((r) => setTimeout(r, 80));
+  try {
+    const dataUrl = await tp.experimentalScreenshot();
+    if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
+      return dataUrl;
+    }
+    logError(`screenshot returned non-data-URL: ${typeof dataUrl}`);
+    return "";
+  } catch (e) {
+    logError(`screenshot failed: ${e.message}`);
+    return "";
+  }
+}
+
+async function renderRecognition() {
   const crossFace = phaseTracker.getCrossFace();
   if (!crossFace) return;
 
@@ -467,29 +516,34 @@ function renderRecognition() {
     catch (e) { logError(`PLL recognize failed: ${e.message}`); }
   }
 
-  // Populate the (initially empty) .recognition container. Building the
-  // twisty-players via innerHTML with their parent already visible means
-  // the cubing.js IntersectionObserver fires its lazy-init gate cleanly
-  // for fresh instances.
   const ollLabel   = oll ? escapeAttr(oll.name) : "(unrecognized)";
   const ollAlgText = oll ? escapeAttr(oll.alg)  : "";
-  const ollSetup   = escapeAttr(setupAlgFor(oll?.alg));
   const pllLabel   = pll ? escapeAttr(pll.name) : "(unrecognized)";
   const pllAlgText = pll ? escapeAttr(pll.alg)  : "";
-  const pllSetup   = escapeAttr(setupAlgFor(pll?.alg));
 
+  // First paint the row with placeholder diagram <img>s so the layout
+  // appears immediately. The off-screen renders fill in next.
   ui.recognition.innerHTML = `
     <span class="label">OLL</span>
-    <twisty-player class="case-diagram" id="ollDiagram"
-      puzzle="3x3x3" background="none" control-panel="none"
-      experimental-setup-alg="${ollSetup}" experimental-setup-anchor="end" alg=""></twisty-player>
+    <img class="case-diagram" id="ollDiagram" alt="OLL case" />
     <div><div class="name" id="ollName">${ollLabel}</div><div class="alg" id="ollAlg">${ollAlgText}</div></div>
     <span class="label">PLL</span>
-    <twisty-player class="case-diagram" id="pllDiagram"
-      puzzle="3x3x3" background="none" control-panel="none"
-      experimental-setup-alg="${pllSetup}" experimental-setup-anchor="end" alg=""></twisty-player>
+    <img class="case-diagram" id="pllDiagram" alt="PLL case" />
     <div><div class="name" id="pllName">${pllLabel}</div><div class="alg" id="pllAlg">${pllAlgText}</div></div>
   `;
+
+  // Capture sequentially — same off-screen player is reused, so we have
+  // to wait for one to finish before mutating its setup-alg for the next.
+  const ollSetup = setupAlgFor(oll?.alg);
+  const pllSetup = setupAlgFor(pll?.alg);
+
+  const ollImg = document.getElementById("ollDiagram");
+  const pllImg = document.getElementById("pllDiagram");
+
+  const ollUrl = await captureCaseDiagram(ollSetup);
+  if (ollImg && ollUrl) ollImg.src = ollUrl;
+  const pllUrl = await captureCaseDiagram(pllSetup);
+  if (pllImg && pllUrl) pllImg.src = pllUrl;
 }
 
 function renderPhases(totalMs) {
@@ -569,6 +623,12 @@ setState(STATE.IDLE);
 ui.twisty.experimentalSetupAlg = VIEW_ROT;
 ui.twisty.experimentalSetupAnchor = "start";
 
+// Spin up the off-screen recognition-diagram player early. It needs to
+// be mounted in a non-hidden parent for cubing.js's IntersectionObserver
+// gate to fire; <body> is always visible, so this primes the renderer
+// long before the first solve completes.
+customElements.whenDefined("twisty-player").then(() => ensureOffscreenPlayer());
+
 // Debug hook: replay a saved solve to populate the DONE panel without a
 // real Bluetooth cube. {scramble, solution:[{move,t}], time_ms, *_ms}.
 window.__cubefDebugReplay = async (solve) => {
@@ -595,6 +655,6 @@ window.__cubefDebugReplay = async (solve) => {
   renderPhases(solve.time_ms);
   setState(STATE.DONE);
   await customElements.whenDefined("twisty-player");
-  renderRecognition();
+  await renderRecognition();
   jumpReplay("solved");
 };
