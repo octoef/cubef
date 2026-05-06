@@ -384,8 +384,12 @@ async function finishSolve() {
   ui.doneTime.textContent = fmtTime(time_ms);
   ui.doneSolution.textContent = solveMoves.map((m) => m.move).join(" ");
   renderPhases(time_ms);
-  renderRecognition();
   setState(STATE.DONE);
+  // Render after DONE panel is visible — twisty-player can't init its
+  // scene while inside a display:none parent.
+  await customElements.whenDefined("twisty-player");
+  renderRecognition();
+  jumpReplay("solved");
 
   try {
     const resp = await fetch("/api/solves", {
@@ -414,14 +418,17 @@ async function finishSolve() {
 // statically.
 function setDiagram(elem, canonAlg) {
   if (!elem) return;
-  if (!canonAlg) { elem.hidden = true; return; }
+  if (!canonAlg) {
+    elem.experimentalSetupAlg = "";
+    elem.alg = "";
+    return;
+  }
   try {
     const inverted = new Alg(canonAlg).invert().toString();
     elem.experimentalSetupAlg = inverted;
+    elem.experimentalSetupAnchor = "end";
     elem.alg = "";
-    elem.hidden = false;
   } catch (e) {
-    elem.hidden = true;
     logError(`diagram setup failed: ${e.message}`);
   }
 }

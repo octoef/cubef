@@ -62,6 +62,13 @@
     twisty-player {
       width: 100%; height: 320px;
       --twisty-player-background: #1a1a1a;
+      /* Standard speed-cubing colors with yellow on U (top) */
+      --cubing-U: #ffeb3b;
+      --cubing-D: #ffffff;
+      --cubing-F: #1d8c3d;
+      --cubing-B: #2253c4;
+      --cubing-L: #f57c00;
+      --cubing-R: #c62828;
     }
     .timer {
       font: 700 56px/1 ui-monospace, monospace;
@@ -192,7 +199,7 @@
     </div>
     <div class="recognition">
       <span class="label">OLL</span>
-      <twisty-player class="case-diagram" id="ollDiagram" hidden
+      <twisty-player class="case-diagram" id="ollDiagram"
         puzzle="3x3x3"
         experimental-setup-anchor="end"
         background="none"
@@ -200,7 +207,7 @@
         alg=""></twisty-player>
       <div><div class="name" id="ollName">—</div><div class="alg" id="ollAlg"></div></div>
       <span class="label">PLL</span>
-      <twisty-player class="case-diagram" id="pllDiagram" hidden
+      <twisty-player class="case-diagram" id="pllDiagram"
         puzzle="3x3x3"
         experimental-setup-anchor="end"
         background="none"
