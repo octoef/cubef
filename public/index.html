@@ -62,13 +62,10 @@
     twisty-player {
       width: 100%; height: 320px;
       --twisty-player-background: #1a1a1a;
-      /* Standard speed-cubing colors with yellow on U (top) */
-      --cubing-U: #ffeb3b;
-      --cubing-D: #ffffff;
-      --cubing-F: #1d8c3d;
-      --cubing-B: #2253c4;
-      --cubing-L: #f57c00;
-      --cubing-R: #c62828;
+      /* Use cubing.js default WCA colors (yellow on D, white on U). The
+         physical orientation the user sees — yellow on top — is achieved by
+         rotating the cube model 180° via an x2 prefix on every setup-alg, so
+         the Y/W swap happens by visual rotation, not color override. */
     }
     .timer {
       font: 700 56px/1 ui-monospace, monospace;
@@ -197,24 +194,7 @@
       <button data-jump="solved" class="active">Solved</button>
       <button data-jump="play" class="play">▶ Play</button>
     </div>
-    <div class="recognition">
-      <span class="label">OLL</span>
-      <twisty-player class="case-diagram" id="ollDiagram"
-        puzzle="3x3x3"
-        experimental-setup-anchor="end"
-        background="none"
-        control-panel="none"
-        alg=""></twisty-player>
-      <div><div class="name" id="ollName">—</div><div class="alg" id="ollAlg"></div></div>
-      <span class="label">PLL</span>
-      <twisty-player class="case-diagram" id="pllDiagram"
-        puzzle="3x3x3"
-        experimental-setup-anchor="end"
-        background="none"
-        control-panel="none"
-        alg=""></twisty-player>
-      <div><div class="name" id="pllName">—</div><div class="alg" id="pllAlg"></div></div>
-    </div>
+    <div class="recognition" id="recognition"></div>
     <div class="done-solution" id="doneSolution"></div>
   </div>
 

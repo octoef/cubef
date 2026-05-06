@@ -35,12 +35,11 @@ const ui = {
   phaseOLL: $("phaseOLL"),
   phasePLL: $("phasePLL"),
   phaseIndicator: $("phaseIndicator"),
-  ollName: $("ollName"),
-  ollAlg: $("ollAlg"),
-  ollDiagram: $("ollDiagram"),
-  pllName: $("pllName"),
-  pllAlg: $("pllAlg"),
-  pllDiagram: $("pllDiagram"),
+  recognition: $("recognition"),
+  // ollName, ollAlg, ollDiagram, pllName, pllAlg, pllDiagram are populated
+  // dynamically by renderRecognition() — leaving them out of initial HTML
+  // dodges a cubing.js IntersectionObserver bug that prevents twisty-players
+  // from rendering when they're inside a display:none parent at page load.
   debug: $("debug"),
   dDE: $("d-de"),
   dEE: $("d-ee"),
@@ -88,8 +87,15 @@ function inverseMove(m) {
   return m + "'";
 }
 
+// User solves with yellow on top physically. Prepend x2 to every twisty-player
+// setup so the visual cube is rotated 180° around the L-R axis: what cubing.js
+// would draw on U appears on D, and vice versa. Subsequent face moves the user
+// makes are still applied via experimentalAddMove() AFTER setup, so state
+// evolution matches the user's physical cube exactly.
+const VIEW_ROT = "x2";
+
 function resetTwisty() {
-  ui.twisty.experimentalSetupAlg = "";
+  ui.twisty.experimentalSetupAlg = VIEW_ROT;
   ui.twisty.experimentalSetupAnchor = "start";
   ui.twisty.alg = "";
 }
@@ -411,59 +417,79 @@ async function finishSolve() {
   }
 }
 
-// Render the canonical case state on a `<twisty-player>` configured for 2D
-// last-layer-face view. We display SOLVED.applyAlg(inv(canon_alg)) by setting
-// `experimental-setup-alg` to the inverted alg and leaving `alg` empty —
-// `setup-anchor="end"` (or "start" when alg is empty) shows that state
-// statically.
-function setDiagram(elem, canonAlg) {
-  if (!elem) return;
-  if (!canonAlg) {
-    elem.experimentalSetupAlg = "";
-    elem.alg = "";
-    return;
-  }
+// Render the recognition row.
+//
+// Two cubing.js quirks force us to rebuild the row from scratch each call
+// rather than mutating the original elements:
+//
+// 1. <twisty-player> uses a lazy-init IntersectionObserver gated on
+//    `intersectionRect.height > 0`. If a player is in a `display:none`
+//    ancestor when first connected, the per-instance `#n` flag stays false
+//    and the 3D scene is never created. Even after the ancestor becomes
+//    visible, the gate doesn't recover. Empirically, also any *new*
+//    twisty-player added into the same `.recognition` container as those
+//    poisoned originals fails to render — the failure leaks across siblings.
+//
+// 2. The cure that does work is to delete the original `.recognition`
+//    element entirely and append a freshly-created sibling with brand-new
+//    `<twisty-player>` children built via innerHTML. Tested in isolation:
+//    fresh players in a fresh parent appended to a now-visible `#done`
+//    render correctly.
+//
+// We also prepend `x2 ` (VIEW_ROT) to each setup-alg so the diagrams render
+// rotated 180° around the L-R axis — yellow on top, matching the user's
+// physical cube orientation.
+function setupAlgFor(canonAlg) {
+  if (!canonAlg) return VIEW_ROT;
   try {
-    const inverted = new Alg(canonAlg).invert().toString();
-    elem.experimentalSetupAlg = inverted;
-    elem.experimentalSetupAnchor = "end";
-    elem.alg = "";
+    return `${VIEW_ROT} ${new Alg(canonAlg).invert().toString()}`;
   } catch (e) {
     logError(`diagram setup failed: ${e.message}`);
+    return VIEW_ROT;
   }
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
 function renderRecognition() {
   const crossFace = phaseTracker.getCrossFace();
   if (!crossFace) return;
+
+  let oll = null, pll = null;
   if (phasePatterns.atF2L) {
-    try {
-      const oll = identifyOLL(phasePatterns.atF2L, crossFace);
-      if (oll) {
-        ui.ollName.textContent = oll.name;
-        ui.ollAlg.textContent  = oll.alg;
-        setDiagram(ui.ollDiagram, oll.alg);
-      } else {
-        ui.ollName.textContent = "(unrecognized)";
-        ui.ollAlg.textContent = "";
-        if (ui.ollDiagram) ui.ollDiagram.hidden = true;
-      }
-    } catch (e) { logError(`OLL recognize failed: ${e.message}`); }
+    try { oll = identifyOLL(phasePatterns.atF2L, crossFace); }
+    catch (e) { logError(`OLL recognize failed: ${e.message}`); }
   }
   if (phasePatterns.atOLL) {
-    try {
-      const pll = identifyPLL(phasePatterns.atOLL, crossFace);
-      if (pll) {
-        ui.pllName.textContent = pll.name;
-        ui.pllAlg.textContent  = pll.alg;
-        setDiagram(ui.pllDiagram, pll.alg);
-      } else {
-        ui.pllName.textContent = "(unrecognized)";
-        ui.pllAlg.textContent = "";
-        if (ui.pllDiagram) ui.pllDiagram.hidden = true;
-      }
-    } catch (e) { logError(`PLL recognize failed: ${e.message}`); }
+    try { pll = identifyPLL(phasePatterns.atOLL, crossFace); }
+    catch (e) { logError(`PLL recognize failed: ${e.message}`); }
   }
+
+  // Populate the (initially empty) .recognition container. Building the
+  // twisty-players via innerHTML with their parent already visible means
+  // the cubing.js IntersectionObserver fires its lazy-init gate cleanly
+  // for fresh instances.
+  const ollLabel   = oll ? escapeAttr(oll.name) : "(unrecognized)";
+  const ollAlgText = oll ? escapeAttr(oll.alg)  : "";
+  const ollSetup   = escapeAttr(setupAlgFor(oll?.alg));
+  const pllLabel   = pll ? escapeAttr(pll.name) : "(unrecognized)";
+  const pllAlgText = pll ? escapeAttr(pll.alg)  : "";
+  const pllSetup   = escapeAttr(setupAlgFor(pll?.alg));
+
+  ui.recognition.innerHTML = `
+    <span class="label">OLL</span>
+    <twisty-player class="case-diagram" id="ollDiagram"
+      puzzle="3x3x3" background="none" control-panel="none"
+      experimental-setup-alg="${ollSetup}" experimental-setup-anchor="end" alg=""></twisty-player>
+    <div><div class="name" id="ollName">${ollLabel}</div><div class="alg" id="ollAlg">${ollAlgText}</div></div>
+    <span class="label">PLL</span>
+    <twisty-player class="case-diagram" id="pllDiagram"
+      puzzle="3x3x3" background="none" control-panel="none"
+      experimental-setup-alg="${pllSetup}" experimental-setup-anchor="end" alg=""></twisty-player>
+    <div><div class="name" id="pllName">${pllLabel}</div><div class="alg" id="pllAlg">${pllAlgText}</div></div>
+  `;
 }
 
 function renderPhases(totalMs) {
@@ -502,7 +528,7 @@ function jumpReplay(phase) {
   const moves = solveMoves.map((m) => m.move);
   let label = phase;
   if (phase === "play") {
-    ui.twisty.experimentalSetupAlg = scrambleAlg.toString();
+    ui.twisty.experimentalSetupAlg = `${VIEW_ROT} ${scrambleAlg.toString()}`;
     ui.twisty.experimentalSetupAnchor = "end";
     ui.twisty.alg = moves.join(" ");
     label = "play";
@@ -514,7 +540,7 @@ function jumpReplay(phase) {
     else if (phase === "oll")   count = moveCountAtPhase(phaseTimes.oll);
     const partial = moves.slice(0, count).join(" ");
     ui.twisty.experimentalSetupAlg =
-      scrambleAlg.toString() + (partial ? " " + partial : "");
+      `${VIEW_ROT} ${scrambleAlg.toString()}` + (partial ? " " + partial : "");
     ui.twisty.experimentalSetupAnchor = "end";
     ui.twisty.alg = "";
   }
@@ -538,3 +564,37 @@ ui.markSolved.addEventListener("click", () => {
 });
 
 setState(STATE.IDLE);
+// Apply the x2 view rotation immediately so the idle cube is shown
+// yellow-up too.
+ui.twisty.experimentalSetupAlg = VIEW_ROT;
+ui.twisty.experimentalSetupAnchor = "start";
+
+// Debug hook: replay a saved solve to populate the DONE panel without a
+// real Bluetooth cube. {scramble, solution:[{move,t}], time_ms, *_ms}.
+window.__cubefDebugReplay = async (solve) => {
+  scrambleAlg = new Alg(solve.scramble);
+  virtualPattern = Cube.applyAlg(Cube.solvedPattern(), scrambleAlg);
+  solveMoves = solve.solution;
+  phaseTimes = {
+    cross: solve.cross_ms ?? null,
+    f2l:   solve.f2l_ms   ?? null,
+    oll:   solve.oll_ms   ?? null,
+  };
+  phaseTracker = Cube.createPhaseTracker();
+  phasePatterns = { atF2L: null, atOLL: null };
+  let p = Cube.applyAlg(Cube.solvedPattern(), scrambleAlg);
+  for (const m of solveMoves) {
+    p = Cube.applyMove(p, m.move);
+    phaseTracker.crossDone(p);
+    if (!phasePatterns.atF2L && m.t >= solve.f2l_ms) phasePatterns.atF2L = p;
+    if (!phasePatterns.atOLL && m.t >= solve.oll_ms) phasePatterns.atOLL = p;
+  }
+  virtualPattern = p;
+  ui.doneTime.textContent = fmtTime(solve.time_ms);
+  ui.doneSolution.textContent = solveMoves.map((m) => m.move).join(" ");
+  renderPhases(solve.time_ms);
+  setState(STATE.DONE);
+  await customElements.whenDefined("twisty-player");
+  renderRecognition();
+  jumpReplay("solved");
+};
