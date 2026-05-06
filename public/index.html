@@ -94,12 +94,25 @@
     .recognition .name { color: #c07848; font-weight: 700; }
     .recognition .alg { color: #aaa; font-size: 11px; word-break: break-word; }
     .case-diagram {
-      width: 80px; height: 80px;
+      width: 120px; height: 120px;
       background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 4px;
       --twisty-player-background: #1a1a1a;
       display: block;
     }
     .case-diagram[hidden] { display: none; }
+    .replay {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      margin: 12px 0 4px;
+    }
+    .replay button {
+      font: 12px ui-monospace, monospace;
+      padding: 6px 10px;
+      background: #2a2a2a; border: 1px solid #3a3a3a;
+      color: #aaa;
+    }
+    .replay button:hover { background: #333; color: #ccc; }
+    .replay button.active { background: #2a4060; color: #80c0f0; border-color: #4880b0; }
+    .replay button.play { background: #2a5530; color: #88d8a0; border-color: #4a8050; }
     .phases {
       display: grid; grid-template-columns: repeat(4, 1fr);
       gap: 12px; margin: 12px 0;
@@ -169,14 +182,19 @@
       <div><span class="phase-label">OLL</span><span class="phase-time" id="phaseOLL">—</span></div>
       <div><span class="phase-label">PLL</span><span class="phase-time" id="phasePLL">—</span></div>
     </div>
+    <div class="replay">
+      <button data-jump="scrambled">Scrambled</button>
+      <button data-jump="cross">After Cross</button>
+      <button data-jump="f2l">After F2L</button>
+      <button data-jump="oll">After OLL</button>
+      <button data-jump="solved" class="active">Solved</button>
+      <button data-jump="play" class="play">▶ Play</button>
+    </div>
     <div class="recognition">
       <span class="label">OLL</span>
       <twisty-player class="case-diagram" id="ollDiagram" hidden
         puzzle="3x3x3"
-        visualization="experimental-2D-LL-face"
-        experimental-stickering="OLL"
         experimental-setup-anchor="end"
-        hint-facelets="none"
         background="none"
         control-panel="none"
         alg=""></twisty-player>
@@ -184,10 +202,7 @@
       <span class="label">PLL</span>
       <twisty-player class="case-diagram" id="pllDiagram" hidden
         puzzle="3x3x3"
-        visualization="experimental-2D-LL-face"
-        experimental-stickering="PLL"
         experimental-setup-anchor="end"
-        hint-facelets="none"
         background="none"
         control-panel="none"
         alg=""></twisty-player>

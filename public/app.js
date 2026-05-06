@@ -480,6 +480,46 @@ function onDisconnect() {
   setState(STATE.IDLE);
 }
 
+function moveCountAtPhase(phaseMs) {
+  if (phaseMs == null) return 0;
+  let count = 0;
+  for (const m of solveMoves) {
+    if (m.t > phaseMs) break;
+    count++;
+  }
+  return count;
+}
+
+function jumpReplay(phase) {
+  if (!scrambleAlg) return;
+  const moves = solveMoves.map((m) => m.move);
+  let label = phase;
+  if (phase === "play") {
+    ui.twisty.experimentalSetupAlg = scrambleAlg.toString();
+    ui.twisty.experimentalSetupAnchor = "end";
+    ui.twisty.alg = moves.join(" ");
+    label = "play";
+  } else {
+    let count = moves.length;
+    if (phase === "scrambled") count = 0;
+    else if (phase === "cross") count = moveCountAtPhase(phaseTimes.cross);
+    else if (phase === "f2l")   count = moveCountAtPhase(phaseTimes.f2l);
+    else if (phase === "oll")   count = moveCountAtPhase(phaseTimes.oll);
+    const partial = moves.slice(0, count).join(" ");
+    ui.twisty.experimentalSetupAlg =
+      scrambleAlg.toString() + (partial ? " " + partial : "");
+    ui.twisty.experimentalSetupAnchor = "end";
+    ui.twisty.alg = "";
+  }
+  document.querySelectorAll(".replay button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.jump === label);
+  });
+}
+
+document.querySelectorAll(".replay button").forEach((b) => {
+  b.addEventListener("click", () => jumpReplay(b.dataset.jump));
+});
+
 ui.connect.addEventListener("click", connect);
 ui.newScramble.addEventListener("click", () => {
   if (!conn) return;
